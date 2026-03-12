@@ -1,0 +1,1752 @@
+Analytics Depot - Technical Documentation
+Version: 1.1.0
+Last Updated: February 21, 2026
+Status: Production
+Confidential: NDA Required
+
+
+Table of Contents
+Executive Summary
+Architecture Overview
+Technology Stack
+Backend Architecture
+Frontend Architecture
+Database Schema
+Authentication & Authorization
+Core Features & Implementation Status
+API Reference
+Data Flow & Processing
+External Integrations
+Deployment & Infrastructure
+Development Patterns & Conventions
+Known Limitations & Technical Debt
+Security Considerations
+
+
+1. Executive Summary
+Analytics Depot is a full-stack AI-powered data analytics platform that enables users to upload data files, interact with an AI assistant for analysis, visualize results, and connect to external data sources. The platform supports multiple user roles (user, expert, admin) with a subscription-based monetization model.
+Core Value Proposition
+Conversational Data Analysis: Users upload files (CSV, Excel, PDF, DOCX) and chat with an AI to analyze their data
+No-Code Analytics: AI generates insights, visualizations, and answers without requiring users to write code
+Natural Language Query Builder: Users type questions in plain English; AI translates to SQL, executes against connected databases, and returns results
+Database Connectors: Direct connection to PostgreSQL, MySQL, BigQuery, and Google Sheets for live querying
+Shareable Reports: Public, password-protected report links with embed support
+Expert Consultation: Users can connect with human experts for advanced analysis needs
+Current Production State
+Live URL: https://analyticsdepot.com
+API URL: https://api.analyticsdepot.com
+Deployment: Self-hosted VPS with PM2 process management
+CI/CD: GitHub Actions with automated deployment on master merge
+
+
+2. Architecture Overview
+High-Level Architecture
+┌─────────────────────────────────────────────────────────────────┐
+│                         CLIENTS                                             │
+│  ┌──────────────┐  ┌──────────────┐  ┌──────────────┐              │
+│  │   Web App       │  │     Mobile     │  │      API       │              │
+│  │  (Next.js)      │  │    (Future)    │  │    Consumers   │               │
+│  └──────┬───────┘  └──────────────┘  └──────────────┘              │
+└─────────┼───────────────────────────────────────────────────────┘
+          │ HTTPS
+          ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                      NGINX REVERSE PROXY                         │
+│              (SSL Termination, Load Balancing)                   │
+└─────────┬───────────────────────────────────────────────────────┘
+          │
+    ┌─────┴─────┐
+    ▼           ▼
+┌────────┐  ┌────────────────────────────────────────────────────┐
+│Frontend│  │                    BACKEND                          │
+│:3000   │  │  ┌─────────────────────────────────────────────┐   │
+│Next.js │  │  │              FastAPI :8000                   │   │
+└────────┘  │  │  ┌─────────┐ ┌─────────┐ ┌─────────────────┐│   │
+            │  │  │16 Routes│ │38 Srvcs │ │  6 Connectors   ││   │
+            │  │  └────┬────┘ └────┬────┘ └────────┬────────┘│   │
+            │  │       │          │               │          │   │
+            │  │       ▼          ▼               ▼          │   │
+            │  │  ┌─────────────────────────────────────────┐│   │
+            │  │  │           SQLAlchemy ORM                ││   │
+            │  │  └────────────────┬────────────────────────┘│   │
+            │  └──────────────────┼──────────────────────────┘   │
+            └─────────────────────┼──────────────────────────────┘
+                                  │
+                    ┌─────────────┼─────────────┐
+                    ▼             ▼             ▼
+┌─────────────────────────────────────────────────────────────────┐
+│                      EXTERNAL SERVICES                           │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐        │
+│  │ Supabase │  │  Gemini  │  │  Stripe  │  │  Resend  │        │
+│  │PostgreSQL│  │   AI     │  │ Payments │  │  Email   │        │
+│  │  + Auth  │  │          │  │          │  │          │        │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘        │
+│                                                                  │
+│  ┌──────────┐  ┌──────────┐  ┌──────────┐  ┌──────────┐        │
+│  │  User    │  │  Google  │  │  Tavily  │  │ RapidAPI │        │
+│  │Databases │  │  OAuth   │  │  Search  │  │  Data    │        │
+│  │PG/MY/BQ  │  │          │  │          │  │          │        │
+│  └──────────┘  └──────────┘  └──────────┘  └──────────┘        │
+└─────────────────────────────────────────────────────────────────┘
+Directory Structure
+analytics-depot/
+├── .github/
+│   └── workflows/
+│       └── deploy.yml              # GitHub Actions CI/CD
+├── backend/                        # Python FastAPI backend
+│   ├── alembic/                    # Database migrations (Alembic)
+│   ├── app/
+│   │   ├── connectors/             # Data connector plugins (8 connectors)
+│   │   ├── core/                   # Config, logging
+│   │   ├── db/                     # Database setup
+│   │   ├── models/                 # SQLAlchemy ORM models (11 files)
+│   │   ├── repositories/           # Data access layer (6 files)
+│   │   ├── routers/                # API route handlers (16 routers)
+│   │   ├── services/               # Business logic (38 services)
+│   │   └── utils/                  # Utilities (security, formatting, date parsing)
+│   ├── main.py                     # FastAPI entry point
+│   └── requirements.txt            # Python dependencies
+├── frontend/                       # Next.js frontend
+│   ├── components/                 # React components (35+)
+│   │   ├── admin/                  # Admin dashboard components
+│   │   ├── chat/                   # Chat UI components
+│   │   └── footer/                 # Footer components
+│   ├── contexts/                   # React contexts (Auth, Theme, Error)
+│   ├── data/                       # Static data (pricing plans)
+│   ├── hooks/                      # Custom React hooks
+│   ├── lib/                        # API client, Supabase, Google Picker
+│   ├── pages/                      # Next.js pages (29 routes)
+│   │   ├── admin/                  # Admin routes
+│   │   ├── expert/                 # Expert routes
+│   │   ├── integrations/           # Integration detail routes
+│   │   ├── payment/                # Payment callback routes
+│   │   └── share/                  # Public share routes
+│   └── styles/                     # Global CSS
+├── deployment/                     # Nginx configuration
+└── README.md
+
+
+3. Technology Stack
+Backend
+Component
+Technology
+Version
+Purpose
+Framework
+FastAPI
+0.116.1
+REST API framework
+Server
+Uvicorn
+0.35.0
+ASGI server
+ORM
+SQLAlchemy
+2.0.36
+Database ORM
+Migrations
+Alembic
+1.14.0
+Schema migrations
+AI/LLM
+Google Gemini
+0.8.3
+Primary AI service (gemini-3-pro-preview)
+AI Fallback
+OpenAI
+1.0.0+
+Fallback AI service
+ML
+scikit-learn
+1.5.2
+Forecasting, anomaly detection
+Data
+pandas
+2.3.1
+Data manipulation
+Payments
+Stripe
+11.2.0
+Payment processing
+Email
+Resend
+2.19.0+
+Transactional email (6 templates)
+Rate Limiting
+slowapi
+0.1.9
+API rate limiting
+Document Processing
+docling
+2.41.0
+PDF/DOCX processing
+OCR
+pytesseract
+0.3.10
+Image text extraction
+DB Connectors
+asyncpg, aiomysql, google-cloud-bigquery
+various
+PostgreSQL, MySQL, BigQuery drivers
+Encryption
+cryptography
+43.0.1
+Connector credential encryption
+HTTP Client
+httpx
+0.28.1
+Async HTTP requests
+
+Frontend
+Component
+Technology
+Version
+Purpose
+Framework
+Next.js
+15.4.1
+React framework with SSR
+UI Library
+React
+19.1.0
+Component library
+Styling
+Tailwind CSS
+3.4.0
+Utility-first CSS
+State
+React Context API
+-
+Global state (Auth, Theme, Error contexts)
+Charts
+Chart.js + react-chartjs-2
+4.5.0, 5.3.0
+Data visualization
+Auth Client
+Supabase JS
+2.53.0
+Authentication
+HTTP
+Axios
+1.10.0
+API client
+Markdown
+react-markdown + remark-gfm
+10.1.0, 4.0.1
+Rich content rendering
+Icons
+react-icons
+5.5.0
+Icon library
+
+Infrastructure
+Component
+Technology
+Purpose
+Database
+PostgreSQL (Supabase)
+Primary data store
+Auth
+Supabase Auth
+JWT-based authentication
+Process Manager
+PM2
+Zero-downtime deployments
+Reverse Proxy
+Nginx
+SSL, routing
+CI/CD
+GitHub Actions
+Automated deployment
+SSL
+Let's Encrypt
+HTTPS certificates
+
+
+
+4. Backend Architecture
+Entry Point (main.py)
+The FastAPI application initializes with:
+
+Lifespan management: Database connection and connector manager startup/shutdown
+Rate limiting: 500 requests/minute, 10,000 requests/hour (in-memory)
+CORS: Configurable origins with fallback middleware
+Custom request class: Handles large file uploads (up to 50MB)
+
+# Key initialization flow
+1. Load environment variables
+2. Initialize database connection (SQLAlchemy + Supabase)
+3. Start connector manager
+4. Register all routers
+5. Configure CORS and rate limiting
+Router Organization
+Router
+Prefix
+Purpose
+auth
+/api/auth
+User registration, login, profile, expert applications, expert registration
+files
+/api/files
+File upload, processing, calculations
+chats
+/api/chats
+Chat CRUD, messages, streaming, query execution
+admin
+/api/admin
+User management, expert approvals, metrics, analytics
+experts
+/api/experts
+Expert listing, inquiries, WebSocket messaging
+payments
+/api/payments
+Stripe checkout, subscriptions, webhooks
+connectors
+/api/connectors
+Connector management, database operations, schema introspection, OAuth
+nl_query
+/api/nl-query
+Natural language query builder, history, favorites, templates
+share
+/api/share
+Shareable report link management (authenticated)
+public_share
+/api/public
+Public report viewing (no auth required)
+visualization
+/api/visualization
+AI-powered chart generation
+advanced_analytics
+/api/advanced-analytics
+Forecasting, anomaly detection, text analysis
+suggestions
+/api/suggestions
+AI query suggestions
+support
+/api/support
+Support ticket submission
+data_preparation
+/api/data-preparation
+Data cleaning and prep
+notifications
+/api/notifications
+WebSocket notifications
+
+Service Layer
+The business logic is encapsulated in 38 service files. Key services:
+
+Service
+File
+Responsibility
+GeminiService
+gemini_service.py
+Primary AI integration - chat, analysis, document extraction
+NaturalLanguageQueryBuilder
+nl_query_builder.py
+NL-to-SQL translation, query execution against connected databases
+ChatOrchestrator
+chat_orchestrator.py
+Main chat orchestration - routes to aggregation, visualization, or calculation
+FileProcessor
+file_processor.py
+File parsing (CSV, Excel, PDF, DOCX, JSON, images with OCR)
+VisualizationService
+visualization_service.py
+AI-powered chart generation
+ForecastingService
+forecasting_service.py
+Time series forecasting (linear, polynomial, exponential)
+AnomalyDetectionService
+anomaly_detection_service.py
+Outlier detection (Isolation Forest, Z-score, IQR)
+TextAnalysisService
+text_analysis_service.py
+Sentiment, topics, keywords
+DataPreparationService
+data_preparation_service.py
+LLM-powered data cleaning
+ConnectorService
+connector_service.py
+Connector instance management
+ConnectorChatBridge
+connector_chat_bridge.py
+Bridge connector data into chat sessions
+SubscriptionService
+subscription_service.py
+Usage tracking, limits, expiration handling
+EmailService
+email_service.py
+Transactional emails via Resend (6 templates, batch support)
+QueryIntentService
+query_intent_service.py
+Classify query intent (aggregation, visualization, etc.)
+PandasExecutionService
+pandas_execution_service.py
+Safe pandas code execution
+CacheService
+cache_service.py
+In-memory query cache and partial results
+PromptBuilder
+prompt_builder.py
+Build LLM prompts with context injection
+SmartDataRetrieval
+smart_data_retrieval_service.py
+Smart data retrieval with chunking
+DocumentChunkingService
+document_chunking_service.py
+Chunk documents for RAG
+DocumentVerification
+document_verification.py
+ReAct agent verification of document responses
+TavilyAgentService
+tavily_agent_service.py
+Web search integration for real-time data
+UserTrackingService
+user_tracking_service.py
+User activity tracking, usage metrics
+AggregationQueryService
+aggregation_query_service.py
+Aggregation queries (sum, avg, count, etc.)
+AIServiceFactory
+ai_service_factory.py
+Factory for AI service selection (Gemini/OpenAI)
+CalculationExecutorService
+calculation_executor_service.py
+Execute calculations on data
+CodeRetryService
+code_retry_service.py
+Retry logic for code execution failures
+DataAnalysisDiscoveryService
+data_analysis_discovery_service.py
+Discover possible analyses from data
+DataFormattingService
+data_formatting_service.py
+Format numbers, tables, data for display
+DatabaseService
+database_service.py
+Database connection management
+ExpertRecommendationService
+expert_recommendation_service.py
+AI-based expert recommendations
+FileContentService
+file_content_service.py
+Process file content for LLM context
+FinanceDataService
+finance_data_service.py
+Fetch finance/real estate data from RapidAPI
+GeolocationService
+geolocation_service.py
+Geolocation services
+OpenAIService
+openai_service.py
+OpenAI API fallback service
+ResponseClassifiers
+response_classifiers.py
+Classify AI responses (no info, needs Tavily, etc.)
+SupabaseStorageService
+supabase_storage_service.py
+Supabase Storage integration
+
+Connector System
+The connector system is a plugin architecture for external data sources:
+
+# Base connector interface
+class BaseConnector(ABC):
+    async def connect() -> bool
+    async def disconnect() -> bool
+    async def test_connection() -> bool
+    async def fetch_data(**kwargs) -> SyncResult
+    async def send_data(data, **kwargs) -> SyncResult
+
+Implemented Connectors:
+
+Connector
+File
+Type
+Auth Method
+Google Sheets
+google_sheets.py
+Spreadsheet
+OAuth2
+PostgreSQL
+postgresql.py
+Database
+Credentials (encrypted)
+MySQL
+mysql.py
+Database
+Credentials (encrypted)
+BigQuery
+bigquery.py
+Database
+Service account / credentials
+RapidAPI Real Estate
+rapidapi_real_estate.py
+External API
+API key
+Slack
+slack.py
+Messaging
+API key
+
+
+Database Connectors (PostgreSQL, MySQL, BigQuery) support:
+
+Connection pooling with async drivers
+Schema introspection (list schemas, tables, columns)
+Query execution with timeout and row limits
+Read-only enforcement
+Connection testing
+Credential encryption at rest via credential_manager.py
+
+Supporting Infrastructure:
+
+base.py: Abstract base connector interface
+manager_simple.py: Connector lifecycle management (start, stop, register)
+credential_manager.py: Fernet-based credential encryption/decryption
+events.py: Connector event bus for logging and monitoring
+
+Connector Capabilities:
+
+FETCH_DATA, SEND_DATA, REAL_TIME_SYNC
+OAUTH_AUTH, API_KEY_AUTH
+WEBHOOK_SUPPORT, SCHEDULED_SYNC, FIELD_MAPPING
+
+
+5. Frontend Architecture
+Page Structure (Next.js File-Based Routing)
+Route
+File
+Purpose
+Auth Required
+/
+index.js
+Landing page
+No
+/login
+login.js
+Authentication (email/password, Google OAuth)
+No
+/register
+register.js
+User registration
+No
+/chat
+chat.js
+Main chat interface
+Yes
+/settings
+settings.js
+User settings, subscription, billing
+Yes
+/visualization
+visualization.js
+Data visualization dashboard
+Yes
+/integrations
+integrations.js
+Connector management, database wizards
+Yes
+/integrations/[instanceId]
+integrations/[instanceId].js
+Connector instance detail, logs, sync
+Yes
+/integrations/configure/[connectorName]
+integrations/configure/[connectorName].js
+Dynamic connector configuration form
+Yes
+/my-inquiries
+my-inquiries.js
+User's expert inquiries with real-time messaging
+Yes
+/expert/register
+expert/register.js
+Expert registration (CV upload, bio, specialties)
+Yes
+/expert/pending
+expert/pending.js
+Expert application pending status
+Yes
+/expert/dashboard
+expert/dashboard.js
+Expert inbox, inquiry management
+Yes (Expert)
+/admin/dashboard
+admin/dashboard.js
+Admin panel (users, support, experts, analytics)
+Yes (Admin)
+/pricing
+pricing.js
+Subscription plans
+No
+/payment/success
+payment/success.js
+Stripe success callback
+Yes
+/payment/failure
+payment/failure.js
+Stripe failure callback
+Yes
+/share/[token]
+share/[token].js
+Public shared report viewer (password protection, embed)
+No
+/contact-support
+contact-support.js
+Support contact form
+No
+/reset-password
+reset-password.js
+Password reset form
+No
+/privacy-policy
+privacy-policy.js
+Privacy policy
+No
+/terms-of-service
+terms-of-service.js
+Terms of service
+No
+/sitemap.xml
+sitemap.xml.js
+Dynamic sitemap generation
+No
+/404
+404.js
+Custom 404 page
+No
+
+Key Components
+Component
+Purpose
+ChatInterface.js
+Main chat UI with file upload, message display, streaming, AI suggestions
+ChatSidebar.js
+Chat history, industry selection, search, rename/delete
+ChartRenderer.js
+Chart.js visualization rendering
+ChartWithExplanation.js
+Chart display with AI-generated explanation and insights
+VisualizationDashboard.js
+Data visualization dashboard
+VisualizationBuilder.js
+Interactive visualization builder
+AdvancedAnalyticsDashboard.js
+Forecasting, anomaly detection, text analysis dashboard
+DatabaseConnectionWizard.js
+Database connection wizard for PostgreSQL, MySQL, BigQuery
+NaturalLanguageQueryBuilder.js
+Natural language to SQL query interface
+NotificationProvider.js
+WebSocket-based real-time notification system
+EnhancedMarkdown.js
+Markdown rendering with syntax highlighting
+SEOHead.js
+SEO meta tags (Open Graph, Twitter Cards, structured data)
+withAuth.js
+HOC for route protection with role-based access
+NetworkStatus.js
+Network connectivity indicator
+PerformanceMonitor.js
+Performance monitoring
+
+
+Chat Sub-Components (components/chat/):
+
+Component
+Purpose
+MessageBubble.js
+Message display with markdown, charts, file attachments
+WelcomeScreen.js
+Welcome screen for new chats
+ShareModal.js
+Share chat/report modal with link generation
+ExpertInquiryModal.js
+Modal for contacting experts
+RightSidebar.js
+Right sidebar with data sources and insights
+ThinkingIndicator.js
+AI thinking animation
+SuggestedTopicsGrid.js
+Suggested topics grid
+TypingEffect.js
+Typing animation for AI responses
+industryConfig.js
+Industry configuration (topics, data sources, suggestions)
+
+
+Custom Hooks (hooks/):
+
+Hook
+Purpose
+useChatManager.js
+Chat session management logic
+useExpertInquiry.js
+Expert inquiry flow logic
+
+State Management
+State is managed entirely through React Context and Supabase session storage. There is no Redux or external state library.
+
+React Context:
+
+AuthContext: User authentication state, role, subscription level, signOut, refreshUser, OAuth callback handling
+ThemeContext: Light/dark mode toggle with system preference detection and localStorage persistence
+ErrorContext: Global error handling, error list management, offline detection
+
+Supabase Session (primary auth state):
+
+Supabase JS client manages JWT tokens internally via supabase.auth.getSession()
+Token refresh handled automatically by Supabase client
+No manual localStorage token management for auth
+API Client (lib/api.js)
+Centralized Axios instance with:
+
+Base URL: NEXT_PUBLIC_API_URL environment variable
+Auth interceptor: Adds Bearer token from Supabase session (supabase.auth.getSession())
+Retry logic: Exponential backoff for network errors (3 retries)
+Error handling: Enhanced error messages, auto-refresh on 401, automatic sign-out on persistent auth failures
+Timeout: 2 minutes default, 20 minutes for file uploads
+
+// API client structure
+apiClient.auth.*        // Authentication, profile, expert applications
+apiClient.chats.*       // Chat management, messages, streaming, queries
+apiClient.files.*       // File upload, processing, calculations
+apiClient.payments.*    // Stripe integration, subscriptions
+apiClient.expert.*      // Expert system, inquiries
+apiClient.admin.*       // Admin operations, metrics, billing
+apiClient.connectors.*  // Data connectors, database operations, schema, query execution
+apiClient.nlQuery.*     // Natural language query builder, history, favorites, templates
+apiClient.reports.*     // Report generation, runs, downloads
+apiClient.support.*     // Support messages
+apiClient.usage.*       // Usage statistics
+
+
+6. Database Schema
+Core Tables
+users
+Primary user table with authentication, subscription, and expert application data.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+email
+VARCHAR(255)
+Unique email
+full_name
+VARCHAR(255)
+Display name
+external_id
+VARCHAR(255)
+Supabase auth user ID
+role
+VARCHAR(50)
+user, admin, expert
+status
+VARCHAR(50)
+active, inactive, banned, suspended
+subscription_level
+VARCHAR(50)
+Free, Basic, Pro, Expert
+subscription_status
+VARCHAR(50)
+inactive, active, cancelled, expired
+subscription_plan
+VARCHAR(255)
+Stripe plan ID
+usage_count
+INTEGER
+Monthly API calls
+monthly_limit
+INTEGER
+Usage cap (20 for free tier)
+stripe_customer_id
+VARCHAR(255)
+Stripe customer reference
+expert_application_status
+VARCHAR
+pending, approved, rejected
+expert_cv_url
+VARCHAR
+Uploaded CV URL
+expert_cv_text
+TEXT
+Extracted CV text for AI analysis
+expert_specialties
+JSONB
+Array of expertise areas
+
+chats
+Chat sessions with industry context.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+user_id
+VARCHAR(255)
+Supabase user ID
+name
+VARCHAR(255)
+Chat title
+industry
+VARCHAR(255)
+Industry context (real_estate, finance, etc.)
+created_at
+TIMESTAMPTZ
+Creation timestamp
+
+chat_messages
+Individual messages within chats.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+chat_id
+UUID
+Foreign key to chats
+role
+VARCHAR(50)
+user, assistant, system
+content
+TEXT
+Message content
+metadata
+JSONB
+Chart data, insights, type
+
+chat_file_data
+File data associated with chats.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+chat_id
+UUID
+Foreign key to chats
+filename
+VARCHAR(255)
+Original filename
+file_type
+VARCHAR(100)
+MIME type
+content
+JSONB
+Parsed file content
+summary
+TEXT
+AI-generated summary
+
+Connector Tables
+connectors
+Connector type definitions (name, description, capabilities, auth type).
+connector_instances
+User-specific connector configurations with encrypted credentials.
+connector_logs
+Sync operation history.
+connector_events
+Connector event tracking (event type, connector instance, metadata, timestamps).
+Shared Report Tables
+shared_reports
+Shareable report links with access control.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+chat_id
+VARCHAR
+Foreign key to chats
+user_id
+VARCHAR
+Creator's Supabase user ID
+public_token
+VARCHAR(20)
+URL-safe token for public access
+title
+VARCHAR(255)
+Report title
+description
+TEXT
+Report description
+password_hash
+VARCHAR(255)
+Optional bcrypt password hash
+expires_at
+TIMESTAMPTZ
+Optional expiration timestamp
+view_count
+INTEGER
+Number of views
+is_active
+BOOLEAN
+Whether the link is active
+allow_embed
+BOOLEAN
+Whether embedding is allowed
+snapshot_data
+JSONB
+Snapshot of chat messages and metadata
+
+Query History Tables
+query_history
+Natural language query execution history.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+user_id
+VARCHAR
+Foreign key to users
+chat_id
+VARCHAR
+Foreign key to chats (optional)
+connector_instance_id
+UUID
+Foreign key to connector_instances (optional)
+natural_language_query
+TEXT
+User's original question
+generated_sql
+TEXT
+Generated SQL query
+query_type
+VARCHAR(50)
+sql, pandas, database, file
+execution_success
+BOOLEAN
+Whether execution succeeded
+execution_error
+TEXT
+Error message if failed
+execution_time_ms
+INTEGER
+Execution duration
+rows_returned
+INTEGER
+Number of result rows
+query_explanation
+TEXT
+Human-readable explanation
+result_data
+JSONB
+Sample of results
+is_favorite
+BOOLEAN
+Whether marked as favorite
+favorite_name
+VARCHAR(200)
+User-given name for favorite
+
+query_templates
+Reusable query templates.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+user_id
+VARCHAR
+Foreign key to users
+connector_instance_id
+UUID
+Foreign key to connector_instances (optional)
+name
+VARCHAR(200)
+Template name
+description
+TEXT
+Template description
+natural_language_query
+TEXT
+Template query text
+generated_sql
+TEXT
+Pre-generated SQL (optional)
+parameters
+JSONB
+Template parameters
+usage_count
+INTEGER
+Times used
+is_public
+BOOLEAN
+Shared with other users
+tags
+JSONB
+Categorization tags
+
+Expert System Tables
+expert_inquiries
+User-to-expert consultation requests.
+
+Column
+Type
+Description
+id
+UUID
+Primary key
+user_id
+VARCHAR
+Requesting user
+expert_id
+VARCHAR
+Target expert
+subject
+VARCHAR(255)
+Inquiry subject
+status
+VARCHAR
+pending, in_progress, resolved, closed
+chat_snapshot
+JSONB
+Shared chat history
+
+inquiry_messages
+Real-time messaging within inquiries.
+User Tracking Tables (Migration 007)
+user_usage_tracking: Aggregated usage metrics
+user_sessions: Session tracking
+api_usage_logs: API call logging
+user_activity_events: Activity event stream
+user_ip_history: IP address history
+file_storage_tracking: Storage usage per user
+
+
+7. Authentication & Authorization
+Authentication Flow
+1. User registers/logs in via Supabase Auth (email/password or Google OAuth)
+2. Supabase returns JWT access token
+3. Frontend stores token in localStorage
+4. All API requests include Authorization: Bearer <token>
+5. Backend validates JWT using SUPABASE_JWT_SECRET
+6. User record created/synced in local database via /api/auth/sync-user
+JWT Validation
+# Backend token validation (app/utils/security.py)
+1. Extract token from Authorization header
+2. Decode JWT using SUPABASE_JWT_SECRET
+3. Extract external_id (Supabase user ID)
+4. Lookup user in local database by external_id
+5. Return user object or raise 401
+Role-Based Access Control
+Role
+Permissions
+user
+Chat, file upload, view experts, create inquiries
+expert
+All user permissions + expert dashboard, respond to inquiries
+admin
+All permissions + user management, expert approvals, metrics
+
+Security Features
+Rate limiting: 500/min, 10,000/hour per IP
+Account locking: After 15 failed login attempts
+Subscription enforcement: Usage limits per tier
+Token expiration: JWT expiration validation
+CORS: Configurable allowed origins
+
+
+8. Core Features & Implementation Status
+Feature Matrix
+Feature
+Status
+Notes
+User Authentication
+✅ Complete
+Supabase Auth (email + Google OAuth), role selection
+Chat Interface
+✅ Complete
+Multi-chat, industry context, message history, streaming
+File Upload
+✅ Complete
+CSV, Excel, JSON, PDF, DOCX (up to 50MB)
+AI Chat
+✅ Complete
+Gemini 3 Pro, streaming responses, OpenAI fallback
+Document Analysis
+✅ Complete
+OCR, text extraction, Q&A, ReAct verification
+Data Visualization
+✅ Complete
+AI-generated charts (bar, line, pie, scatter, etc.)
+Forecasting
+✅ Complete
+Linear, polynomial, exponential smoothing
+Anomaly Detection
+✅ Complete
+Isolation Forest, Z-score, IQR, DBSCAN
+Text Analysis
+✅ Complete
+Sentiment, topics, keywords
+Natural Language Query Builder
+✅ Complete
+NL-to-SQL translation, query history, favorites, templates
+Database Connectors
+✅ Complete
+PostgreSQL, MySQL, BigQuery with schema introspection
+Google Sheets Connector
+✅ Complete
+OAuth2, data sync
+Shareable Report Links
+✅ Complete
+Public links, password protection, embed mode, view tracking
+Expert System
+✅ Complete
+Expert registration, applications, inquiries, real-time messaging
+Payments
+✅ Complete
+Stripe checkout, subscriptions, webhooks
+Email Notifications
+✅ Complete
+Resend integration, 6 templates, batch support
+Real-time Notifications
+✅ Complete
+WebSocket-based notification system
+Admin Dashboard
+✅ Complete
+User management, metrics, expert approvals, analytics
+Dark Mode
+✅ Complete
+Theme toggle with system preference detection
+SEO
+✅ Complete
+Meta tags, Open Graph, Twitter Cards, structured data, sitemap
+Scheduled Connector Sync
+⚠️ Partial
+Interface defined, not fully implemented
+Mobile App
+❌ Not Started
+Future consideration
+
+AI Capabilities
+GeminiService (gemini_service.py) provides:
+
+Chat Completion: Non-streaming and streaming responses
+Document Analysis: Strict document-grounded Q&A with ReAct verification
+Profile-Based Responses: Industry-specific system prompts (real_estate, finance, legal, medical, etc.)
+Safety Settings: All safety filters disabled for analytical data processing
+Fallback: OpenAI fallback if Gemini fails
+Tavily Integration: Web search for real-time data queries
+
+Document Verification System:
+
+# ReAct Agent verification loop
+1. Extract specific data (emails, phones, URLs) from document
+2. Compare LLM response against document text
+3. Identify correct/incorrect claims
+4. Generate corrected response if needed
+5. Iterate up to 3 times for accuracy
+
+
+9. API Reference
+Authentication Endpoints
+Method
+Endpoint
+Description
+POST
+/api/auth/register
+Register new user
+POST
+/api/auth/sync-user
+Sync user after Supabase login
+GET
+/api/auth/profile
+Get user profile
+PUT
+/api/auth/profile
+Update profile
+GET
+/api/auth/me
+Get current user info
+GET
+/api/auth/role
+Get current user role
+PUT
+/api/auth/subscription
+Update subscription
+POST
+/api/auth/apply-expert
+Apply to become expert (from settings)
+POST
+/api/auth/apply-expert-registration
+Expert registration with CV upload, bio, specialties
+GET
+/api/auth/expert-application-status
+Check expert application status
+
+Chat Endpoints
+Method
+Endpoint
+Description
+GET
+/api/chats
+List user's chats (paginated)
+POST
+/api/chats
+Create new chat
+GET
+/api/chats/{chat_id}
+Get chat details
+DELETE
+/api/chats/{chat_id}
+Delete chat
+POST
+/api/chats/{chat_id}/messages
+Send message
+POST
+/api/chats/{chat_id}/messages/stream
+Stream chat response
+GET
+/api/chats/{chat_id}/messages
+Get chat messages
+
+File Endpoints
+Method
+Endpoint
+Description
+POST
+/api/files/upload
+Upload and process file
+POST
+/api/files/calculate
+Execute calculations on file data
+GET
+/api/files/{chat_id}/download
+Download file with calculations
+
+Expert Endpoints
+Method
+Endpoint
+Description
+GET
+/api/experts/list
+List available experts
+POST
+/api/experts/inquiries
+Create inquiry to expert
+GET
+/api/experts/inquiries/mine
+Get user's inquiries
+GET
+/api/experts/dashboard
+Expert dashboard (experts only)
+GET
+/api/experts/inbox
+Expert inbox (experts only)
+WebSocket
+/api/experts/ws/{inquiry_id}
+Real-time messaging
+
+Payment Endpoints
+Method
+Endpoint
+Description
+GET
+/api/payments/pricing
+Get pricing information
+POST
+/api/payments/create-checkout-session
+Create Stripe checkout
+POST
+/api/payments/webhook
+Stripe webhook handler
+GET
+/api/payments/subscription/status
+Get subscription status
+POST
+/api/payments/subscription/cancel
+Cancel subscription
+
+Connector Endpoints
+Method
+Endpoint
+Description
+GET
+/api/connectors/list
+List available connectors
+GET
+/api/connectors/instances
+Get user's connector instances
+POST
+/api/connectors/instances
+Create connector instance
+DELETE
+/api/connectors/instances/{id}
+Delete connector instance
+POST
+/api/connectors/instances/{id}/sync
+Sync connector data
+GET
+/api/connectors/instances/{id}/logs
+Get sync logs
+PUT
+/api/connectors/instances/{id}/config
+Update instance config
+POST
+/api/connectors/instances/{id}/update-name
+Rename instance
+GET
+/api/connectors/instances/{id}/status
+Get instance status
+POST
+/api/connectors/instances/{id}/test-connection
+Test database connection
+GET
+/api/connectors/instances/{id}/schema
+Get database schema
+GET
+/api/connectors/instances/{id}/tables
+List database tables
+GET
+/api/connectors/instances/{id}/tables/{schema}/{table}/columns
+Get table columns
+POST
+/api/connectors/instances/{id}/query
+Execute SQL query
+POST
+/api/connectors/oauth/authorize/{name}
+Initiate OAuth flow
+GET
+/api/connectors/oauth/callback/{name}
+Handle OAuth callback
+GET
+/api/connectors/events
+Get connector events
+GET
+/api/connectors/stats
+Get connector statistics
+
+Natural Language Query Endpoints
+Method
+Endpoint
+Description
+POST
+/api/nl-query/execute
+Execute natural language query against connected database
+GET
+/api/nl-query/history
+Get query execution history
+GET
+/api/nl-query/favorites
+Get favorited queries
+POST
+/api/nl-query/favorites/{id}/toggle
+Toggle favorite status
+POST
+/api/nl-query/templates
+Create reusable query template
+GET
+/api/nl-query/templates
+List query templates
+POST
+/api/nl-query/templates/{id}/use
+Execute a template
+DELETE
+/api/nl-query/templates/{id}
+Delete a template
+
+Share Endpoints
+Method
+Endpoint
+Description
+POST
+/api/share
+Create shareable report link
+GET
+/api/share
+List user's shared reports
+PATCH
+/api/share/{id}
+Update shared report settings
+DELETE
+/api/share/{id}
+Delete shared report
+GET
+/api/public/reports/{token}
+View public shared report (no auth)
+POST
+/api/public/reports/{token}/verify
+Verify password for protected report
+
+Advanced Analytics Endpoints
+Method
+Endpoint
+Description
+POST
+/api/advanced-analytics/forecasting/analyze
+Time series forecasting
+POST
+/api/advanced-analytics/text-analysis/analyze
+Text analysis
+POST
+/api/advanced-analytics/anomaly-detection/detect
+Anomaly detection
+POST
+/api/advanced-analytics/comprehensive/analyze
+Combined analysis
+
+
+
+10. Data Flow & Processing
+File Upload Flow
+1. User uploads file via FileUpload component
+2. Frontend sends multipart/form-data to /api/files/upload
+3. FileProcessor identifies file type and extracts content:
+   - CSV/Excel: pandas DataFrame
+   - PDF: docling + OCR (pytesseract/rapidocr)
+   - DOCX: python-docx
+   - JSON: Direct parse
+4. Content stored in chat_file_data table
+5. AI generates summary
+6. File data available for chat context
+Chat Message Flow
+1. User sends message via ChatInterface
+2. If no chat exists, create new chat
+3. Message sent to /api/chats/{id}/messages
+4. Backend builds context:
+   - System prompt (industry-specific)
+   - File data (if attached)
+   - Chat history
+5. GeminiService generates response (streaming)
+6. Response validated and cleaned
+7. Message saved to chat_messages table
+8. Response streamed to frontend
+Connector Sync Flow
+1. User creates connector instance with credentials
+2. Credentials encrypted and stored
+3. User triggers sync
+4. Connector fetches data from external source
+5. Data transformed and stored in chat_file_data
+6. Sync result logged
+
+
+11. External Integrations
+Supabase
+Purpose: Authentication and PostgreSQL database hosting
+
+Configuration:
+
+SUPABASE_URL: Project URL
+SUPABASE_SERVICE_KEY: Server-side operations
+SUPABASE_ANON_KEY: Client-side operations
+SUPABASE_JWT_SECRET: Token validation
+DATABASE_URL: Direct PostgreSQL connection
+
+Usage:
+
+JWT authentication
+User management
+PostgreSQL database (pooled connection)
+Google Gemini
+Purpose: Primary AI/LLM service
+
+Configuration:
+
+GEMINI_API_KEY: API key
+GEMINI_MODEL: Model name (default: gemini-3-pro-preview)
+
+Features Used:
+
+Chat completion (streaming and non-streaming)
+JSON mode for structured output
+System instructions
+Safety settings (disabled for analytics)
+Stripe
+Purpose: Payment processing
+
+Configuration:
+
+STRIPE_SECRET_KEY: Server-side API key
+STRIPE_WEBHOOK_SECRET: Webhook signature verification
+
+Plans:
+
+Basic: $29/month
+Pro: $79/month
+Expert Sessions: $150 (one-time)
+Resend
+Purpose: Transactional email
+
+Configuration:
+
+RESEND_API_KEY: API key
+
+Emails Sent:
+
+Payment confirmations
+Subscription notifications
+Expert inquiry notifications
+Google OAuth
+Purpose: User login authentication and Google Sheets connector authorization
+
+Configuration:
+
+GOOGLE_CLIENT_ID: OAuth client ID
+GOOGLE_CLIENT_SECRET: OAuth client secret
+
+Usage:
+
+User login via Google OAuth (with role selection for new users)
+Google Sheets connector authorization
+
+
+12. Deployment & Infrastructure
+CI/CD Pipeline (.github/workflows/deploy.yml)
+Trigger: Push to master branch or manual dispatch
+
+Steps:
+1. Checkout repository
+2. Setup Node.js 22
+3. Pull latest code on VPS
+4. Install dependencies (pip + npm)
+5. Build frontend (with rollback on failure)
+6. Run database migrations (Alembic)
+7. PM2 reload (zero-downtime)
+8. Health checks (backend + frontend)
+9. Cleanup and status report
+PM2 Configuration
+Backend (backend/ecosystem.config.json):
+
+{
+  "name": "analytics-depot-backend",
+  "script": "uvicorn",
+  "args": "main:app --host 0.0.0.0 --port 8000",
+  "max_memory_restart": "4G"
+}
+
+Frontend (frontend/ecosystem.config.json):
+
+{
+  "name": "analytics-depot-frontend",
+  "script": "npm",
+  "args": "start",
+  "max_memory_restart": "4G"
+}
+Server Architecture
+VPS (Self-hosted)
+├── Nginx (reverse proxy, SSL)
+│   ├── analyticsdepot.com → localhost:3000
+│   └── api.analyticsdepot.com → localhost:8000
+├── PM2 (process manager)
+│   ├── analytics-depot-backend (port 8000)
+│   └── analytics-depot-frontend (port 3000)
+└── Supabase (external - PostgreSQL + Auth)
+Environment Variables
+Backend (.env):
+
+NODE_ENV=production
+GEMINI_API_KEY=...
+SUPABASE_URL=...
+SUPABASE_SERVICE_KEY=...
+SUPABASE_ANON_KEY=...
+SUPABASE_JWT_SECRET=...
+DATABASE_URL=...
+STRIPE_SECRET_KEY=...
+STRIPE_WEBHOOK_SECRET=...
+RESEND_API_KEY=...
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...
+CONNECTOR_ENCRYPTION_KEY=...
+CORS_ORIGINS=...
+BACKEND_URL=https://api.analyticsdepot.com
+FRONTEND_URL=https://analyticsdepot.com
+
+Frontend (.env.local):
+
+NEXT_PUBLIC_API_URL=https://api.analyticsdepot.com/api
+NEXT_PUBLIC_SUPABASE_URL=...
+NEXT_PUBLIC_SUPABASE_ANON_KEY=...
+NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY=...
+
+
+13. Development Patterns & Conventions
+Backend Patterns
+Repository Pattern: Data access layer in app/repositories/
+
+class UserRepository:
+    def get_by_external_id(db: Session, external_id: str) -> User
+    def create(db: Session, user_data: dict) -> User
+    def update(db: Session, user: User, data: dict) -> User
+
+Service Pattern: Business logic in app/services/
+
+class GeminiService:
+    def chat_completion(messages, model, max_tokens) -> str
+    def chat_with_context(messages, context_data, profile) -> str
+
+Dependency Injection: FastAPI Depends for database sessions
+
+@router.get("/profile")
+async def get_profile(
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+Frontend Patterns
+API Client Pattern: Centralized API calls in lib/api.js
+
+apiClient.chats.create(data)
+apiClient.files.upload(formData)
+
+LocalStorage for Session: Persistent state across page reloads
+
+localStorage.setItem("supabase_token", token)
+localStorage.getItem("currentChatId")
+
+Component Composition: Reusable components with props
+
+<ChatInterface
+  currentChat={messages}
+  onSendMessage={handleSend}
+  fileData={fileData}
+/>
+Code Style
+Backend:
+
+Python 3.11+
+Type hints encouraged
+Async/await for I/O operations
+Centralized logging via app/core/logger.py
+
+Frontend:
+
+JavaScript (no TypeScript)
+Functional components with hooks
+Tailwind CSS for styling
+ESLint for linting
+
+
+14. Known Limitations & Technical Debt
+Current Limitations
+No Task Queue: Background jobs use FastAPI BackgroundTasks, not Celery/Redis
+
+Impact: Long-running tasks block workers
+Workaround: Async patterns, generous timeouts
+
+In-Memory Rate Limiting: Uses in-memory storage
+
+Impact: Rate limits not shared across workers
+Solution: Implement Redis-backed rate limiting for scale
+
+Scheduled Sync Not Implemented: Connector interface defines SCHEDULED_SYNC but not implemented
+
+Impact: Users must manually trigger syncs
+Solution: Implement cron-like scheduler
+
+No WebSocket for Chat: Chat uses HTTP polling, not WebSocket
+
+Impact: Streaming works but not true real-time
+Note: Expert messaging does use WebSocket
+
+File Size Limits: 50MB max upload
+
+Impact: Large datasets require chunking
+Workaround: Smart chunking in FileProcessor
+Technical Debt
+Duplicate Code in GeminiService: Document analysis logic duplicated in streaming/non-streaming methods
+
+Recommendation: Extract to shared helper
+
+No Unit Tests: Test coverage is minimal
+
+Recommendation: Add pytest for backend, Jest for frontend
+
+Hardcoded Pricing: Pricing data exists in frontend data/pricing.js and backend
+
+Recommendation: Centralize pricing configuration
+
+Large Service Count: 38 service files with some overlap in responsibilities
+
+Recommendation: Consolidate related services where possible
+
+
+15. Security Considerations
+Implemented Security Measures
+JWT Authentication: All API endpoints require valid JWT
+CORS Configuration: Restricted to known origins
+Rate Limiting: Prevents abuse (500/min per IP)
+Account Locking: After 15 failed login attempts
+Credential Encryption: Connector credentials encrypted at rest
+Input Validation: Pydantic models for request validation
+SQL Injection Prevention: SQLAlchemy ORM with parameterized queries
+XSS Prevention: React's built-in escaping + Content Security Policy headers
+Security Considerations for Contractors
+Never commit secrets: Use environment variables
+Validate all user input: Use Pydantic models
+Check authorization: Verify user owns resource before operations
+Log security events: Use centralized logger
+Handle errors gracefully: Never expose stack traces to users
+Sensitive Data Locations
+.env files (never commit)
+CONNECTOR_ENCRYPTION_KEY (connector credentials)
+SUPABASE_JWT_SECRET (token validation)
+STRIPE_WEBHOOK_SECRET (payment verification)
+
+
+Appendix A: Quick Start for Contractors
+Local Development Setup
+# Backend
+cd backend
+python -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env  # Configure environment variables
+uvicorn main:app --reload --port 8000
+
+# Frontend (separate terminal)
+cd frontend
+npm install
+cp .env.example .env.local  # Configure environment variables
+npm run dev
+Key Files to Understand
+backend/main.py - Application entry point (16 routers registered)
+backend/app/routers/chats.py - Core chat functionality
+backend/app/services/gemini_service.py - AI integration
+backend/app/services/nl_query_builder.py - Natural language query builder
+backend/app/routers/connectors.py - Connector and database operations
+backend/app/routers/nl_query.py - NL query API endpoints
+backend/app/routers/share.py - Shareable report links
+frontend/pages/chat.js - Main user interface
+frontend/lib/api.js - API client (all endpoint namespaces)
+frontend/components/DatabaseConnectionWizard.js - Database connection UI
+frontend/components/NaturalLanguageQueryBuilder.js - NL query UI
+Making Changes
+Create feature branch from master
+Make changes with clear commits
+Test locally
+Create PR with description
+CI/CD will deploy on merge to master
+
+
+Appendix B: Changelog
+Date
+Version
+Changes
+2026-02-06
+1.0.0
+Initial technical documentation
+2026-02-21
+1.1.0
+Added: Natural Language Query Builder (NL-to-SQL with history, favorites, templates), Database Connectors (PostgreSQL, MySQL, BigQuery with schema introspection and query execution), Shareable Report Links (public links, password protection, embed mode), Expert Registration page, Email Notifications (6 Resend templates with batch support), Real-time WebSocket Notifications. Updated: Connector system expanded from 3 to 6 implementations, Service layer expanded to 38 services, Frontend pages expanded to 29 routes, API client expanded with nlQuery/reports/connectors namespaces. Fixed: Removed incorrect Redux/Recharts/Stripe JS references from tech stack (project uses React Context, Chart.js only, no Stripe JS package).
+
+
+
+
+This document is confidential and intended for contractors who have signed an NDA. Do not distribute.
+

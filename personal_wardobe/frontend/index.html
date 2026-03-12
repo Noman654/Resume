@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Wardrobe Brain — Personal Clothing System</title>
+    <meta name="description" content="Your personal AI-powered wardrobe and style assistant. Upload clothes, manage your wardrobe, and get personalized outfit recommendations.">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="app">
+        <!-- Navigation -->
+        <nav class="nav">
+            <div class="nav-brand">
+                <span class="brand-icon">👔</span>
+                <span class="brand-text">Wardrobe Brain</span>
+            </div>
+            <div class="nav-tabs">
+                <button class="nav-tab active" data-tab="upload" id="tab-upload">
+                    <span class="tab-icon">📸</span>
+                    <span class="tab-label">Upload</span>
+                </button>
+                <button class="nav-tab" data-tab="wardrobe" id="tab-wardrobe">
+                    <span class="tab-icon">👕</span>
+                    <span class="tab-label">Wardrobe</span>
+                </button>
+                <button class="nav-tab" data-tab="profile" id="tab-profile">
+                    <span class="tab-icon">👤</span>
+                    <span class="tab-label">Profile</span>
+                    <span class="profile-dot" id="profile-dot" hidden></span>
+                </button>
+                <button class="nav-tab" data-tab="stylist" id="tab-stylist">
+                    <span class="tab-icon">✨</span>
+                    <span class="tab-label">AI Stylist</span>
+                </button>
+            </div>
+        </nav>
+
+        <!-- Upload Tab -->
+        <section id="upload-tab" class="tab-content active">
+            <div class="section-header">
+                <h1>Add Clothes</h1>
+                <p class="section-subtitle">Upload photos of your clothing items for AI analysis</p>
+            </div>
+
+            <div class="upload-zone" id="upload-zone">
+                <div class="upload-icon">📸</div>
+                <h3>Drop images here</h3>
+                <p>or click to browse</p>
+                <input type="file" id="file-input" multiple accept="image/*" hidden>
+            </div>
+
+            <div class="upload-queue" id="upload-queue"></div>
+        </section>
+
+        <!-- Wardrobe Tab -->
+        <section id="wardrobe-tab" class="tab-content">
+            <div class="section-header">
+                <h1>Your Wardrobe</h1>
+                <p class="section-subtitle">Click any item to verify or correct its attributes</p>
+            </div>
+
+            <div class="filter-bar">
+                <select id="filter-category" class="filter-select">
+                    <option value="">All Categories</option>
+                </select>
+                <select id="filter-season" class="filter-select">
+                    <option value="">All Seasons</option>
+                </select>
+                <label class="filter-checkbox">
+                    <input type="checkbox" id="filter-unverified">
+                    <span>Unverified only</span>
+                </label>
+            </div>
+
+            <div class="items-grid" id="items-grid"></div>
+        </section>
+
+        <!-- Profile Tab -->
+        <section id="profile-tab" class="tab-content">
+            <div class="section-header">
+                <h1>Your Profile</h1>
+                <p class="section-subtitle">Tell us about yourself for truly personalized recommendations</p>
+            </div>
+
+            <!-- Profile Completion Bar -->
+            <div class="profile-completion-card" id="profile-completion-card">
+                <div class="completion-header">
+                    <span class="completion-label">Profile Completion</span>
+                    <span class="completion-percent" id="completion-percent">0%</span>
+                </div>
+                <div class="progress-bar-track">
+                    <div class="progress-bar-fill" id="progress-bar-fill" style="width: 0%"></div>
+                </div>
+                <p class="completion-hint" id="completion-hint">Fill in your details to get personalized style recommendations</p>
+            </div>
+
+            <form class="profile-form" id="profile-form" onsubmit="return false">
+
+                <!-- Section 1: Identity -->
+                <div class="profile-section">
+                    <div class="profile-section-header">
+                        <span class="section-icon">🪪</span>
+                        <h2>Identity</h2>
+                    </div>
+                    <div class="profile-grid">
+                        <div class="form-group">
+                            <label class="form-label">Your Name</label>
+                            <input type="text" class="form-input" id="p-name" placeholder="e.g. Nauman">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Age</label>
+                            <input type="number" class="form-input" id="p-age" placeholder="e.g. 28" min="1" max="120">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Gender</label>
+                            <select class="form-select" id="p-gender">
+                                <option value="">Select gender</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 2: Measurements -->
+                <div class="profile-section">
+                    <div class="profile-section-header">
+                        <span class="section-icon">📏</span>
+                        <h2>Measurements</h2>
+                    </div>
+                    <div class="profile-grid">
+                        <!-- Height with unit toggle -->
+                        <div class="form-group">
+                            <label class="form-label">Height</label>
+                            <div class="input-with-toggle">
+                                <input type="number" class="form-input" id="p-height-cm" placeholder="183" min="50" max="300">
+                                <div class="unit-toggle">
+                                    <button type="button" class="unit-btn active" id="unit-cm" onclick="setHeightUnit('cm')">cm</button>
+                                    <button type="button" class="unit-btn" id="unit-ft" onclick="setHeightUnit('ft')">ft</button>
+                                </div>
+                            </div>
+                            <span class="input-hint" id="height-hint"></span>
+                        </div>
+                        <!-- Weight -->
+                        <div class="form-group">
+                            <label class="form-label">Weight (kg)</label>
+                            <input type="number" class="form-input" id="p-weight" placeholder="75" min="20" max="500" step="0.5">
+                        </div>
+                        <!-- Shoe Size -->
+                        <div class="form-group shoe-group">
+                            <label class="form-label">Shoe Size</label>
+                            <div class="shoe-size-row">
+                                <div class="shoe-size-field">
+                                    <span class="shoe-label">US</span>
+                                    <input type="number" class="form-input shoe-input" id="p-shoe-us" placeholder="10" min="1" max="20" step="0.5" oninput="convertShoeSize('us')">
+                                </div>
+                                <div class="shoe-size-field">
+                                    <span class="shoe-label">UK</span>
+                                    <input type="number" class="form-input shoe-input" id="p-shoe-uk" placeholder="9.5" min="1" max="20" step="0.5" oninput="convertShoeSize('uk')">
+                                </div>
+                                <div class="shoe-size-field">
+                                    <span class="shoe-label">EU</span>
+                                    <input type="number" class="form-input shoe-input" id="p-shoe-eu" placeholder="44" min="10" max="60" step="0.5" oninput="convertShoeSize('eu')">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 3: Appearance -->
+                <div class="profile-section">
+                    <div class="profile-section-header">
+                        <span class="section-icon">🎨</span>
+                        <h2>Appearance</h2>
+                    </div>
+
+                    <!-- Skin Tone Picker -->
+                    <div class="form-group">
+                        <label class="form-label">Skin Tone</label>
+                        <div class="skin-tone-picker" id="skin-tone-picker">
+                            <!-- Populated by JS -->
+                        </div>
+                        <input type="hidden" id="p-skin-tone">
+                    </div>
+
+                    <!-- Undertone -->
+                    <div class="form-group" style="margin-top: 1.25rem">
+                        <label class="form-label">Undertone</label>
+                        <div class="undertone-picker" id="undertone-picker">
+                            <button type="button" class="undertone-btn" data-value="warm" onclick="selectUndertone('warm')">
+                                <span class="undertone-swatch warm"></span>
+                                <span>Warm</span>
+                                <small>Golden, peachy</small>
+                            </button>
+                            <button type="button" class="undertone-btn" data-value="cool" onclick="selectUndertone('cool')">
+                                <span class="undertone-swatch cool"></span>
+                                <span>Cool</span>
+                                <small>Pink, bluish</small>
+                            </button>
+                            <button type="button" class="undertone-btn" data-value="neutral" onclick="selectUndertone('neutral')">
+                                <span class="undertone-swatch neutral"></span>
+                                <span>Neutral</span>
+                                <small>Mix of both</small>
+                            </button>
+                        </div>
+                        <input type="hidden" id="p-undertone">
+                    </div>
+                </div>
+
+                <!-- Section 4: Body & Fit -->
+                <div class="profile-section">
+                    <div class="profile-section-header">
+                        <span class="section-icon">👤</span>
+                        <h2>Body & Fit</h2>
+                    </div>
+                    <div class="profile-grid">
+                        <div class="form-group">
+                            <label class="form-label">Body Type</label>
+                            <select class="form-select" id="p-body-type">
+                                <option value="">Select body type</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label">Preferred Fit</label>
+                            <select class="form-select" id="p-preferred-fit">
+                                <option value="">Select fit</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Section 5: Style Preferences -->
+                <div class="profile-section">
+                    <div class="profile-section-header">
+                        <span class="section-icon">✨</span>
+                        <h2>Style Preferences</h2>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label">Your Style Vibes</label>
+                        <div class="style-tags" id="style-tags">
+                            <!-- Populated by JS -->
+                        </div>
+                        <input type="hidden" id="p-preferred-styles">
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1.25rem">
+                        <label class="form-label">Favorite Colors</label>
+                        <div class="color-tags" id="favorite-colors-tags"></div>
+                        <div class="color-add-row">
+                            <select class="form-select color-add-select" id="fav-color-select">
+                                <option value="">Add a color...</option>
+                            </select>
+                            <button type="button" class="btn-add-color" onclick="addColor('favorite')">+ Add</button>
+                        </div>
+                        <input type="hidden" id="p-favorite-colors">
+                    </div>
+
+                    <div class="form-group" style="margin-top: 1.25rem">
+                        <label class="form-label">Colors to Avoid</label>
+                        <div class="color-tags" id="avoid-colors-tags"></div>
+                        <div class="color-add-row">
+                            <select class="form-select color-add-select" id="avoid-color-select">
+                                <option value="">Add a color...</option>
+                            </select>
+                            <button type="button" class="btn-add-color" onclick="addColor('avoid')">+ Add</button>
+                        </div>
+                        <input type="hidden" id="p-avoid-colors">
+                    </div>
+                </div>
+
+                <!-- Section 6: Notes -->
+                <div class="profile-section">
+                    <div class="profile-section-header">
+                        <span class="section-icon">📝</span>
+                        <h2>Notes</h2>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label">Anything else the stylist should know?</label>
+                        <textarea class="form-input form-textarea" id="p-notes" placeholder="e.g. I prefer earth tones, I work in a conservative office, I love layering..."></textarea>
+                    </div>
+                </div>
+
+                <!-- Save Button -->
+                <div class="profile-save-row">
+                    <button type="button" class="btn-save-profile" id="save-profile-btn" onclick="saveProfile()">
+                        <span id="save-btn-text">💾 Save Profile</span>
+                    </button>
+                    <span class="save-status" id="save-status"></span>
+                </div>
+
+            </form>
+        </section>
+
+        <!-- Stylist Tab -->
+        <section id="stylist-tab" class="tab-content">
+            <div class="section-header">
+                <h1>AI Stylist</h1>
+                <p class="section-subtitle">Get outfit recommendations tailored to your wardrobe and profile</p>
+            </div>
+
+            <div class="stylist-container">
+                <div class="chat-messages" id="chat-messages">
+                    <div class="message assistant">
+                        <div class="message-avatar">✨</div>
+                        <div class="message-content">
+                            Hi! I'm your personal stylist. Tell me about your plans (weather, occasion, vibe) and I'll suggest outfits from your actual wardrobe — tailored to your body type and style.
+                        </div>
+                    </div>
+                </div>
+                <div class="chat-input-container">
+                    <input type="text" id="chat-input" placeholder="e.g. Going to dinner tonight, a bit cold outside...">
+                    <button id="chat-send" class="btn-primary">
+                        <span>Send</span>
+                        <span class="send-icon">→</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- Item Edit Modal -->
+        <div class="modal" id="edit-modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>Edit Item</h2>
+                    <button class="modal-close" id="modal-close">&times;</button>
+                </div>
+                <div class="modal-body" id="modal-body">
+                    <!-- Dynamic content -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>

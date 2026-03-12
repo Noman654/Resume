@@ -1,0 +1,27 @@
+{
+  "mcpServers": {
+    "weather": {
+      "command": "/Users/mohdnauman/.local/bin/uv",
+      "args": [
+        "--directory",
+        "/Users/mohdnauman/Desktop/github/personal_wardobe/mcp_tutorial/weather",
+        "run",
+        "weather.py"
+      ]
+    },
+    "wardrobe": {
+      "command": "/Users/mohdnauman/Desktop/github/personal_wardobe/backend/venv/bin/python",
+      "args": [
+        "/Users/mohdnauman/Desktop/github/personal_wardobe/backend/mcp_server.py"
+      ],
+      "env": {
+        "PYTHONPATH": "/Users/mohdnauman/Desktop/github/personal_wardobe/backend",
+        "DATABASE_URL": "sqlite:////Users/mohdnauman/Desktop/github/personal_wardobe/backend/wardrobe.db"
+      }
+    }
+  },
+  "preferences": {
+    "sidebarMode": "chat",
+    "coworkScheduledTasksEnabled": false
+  }
+}

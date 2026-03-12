@@ -1,0 +1,26 @@
+# PostgreSQL with Docker (Recommended for Development)
+
+# Pull and run PostgreSQL 15 container
+docker run -d \
+  --name wheels-postgres \
+  -e POSTGRES_USER=postgres \
+  -e POSTGRES_PASSWORD=oscar123 \
+  -e POSTGRES_DB=wheels_db \
+  -p 5432:5432 \
+  -v wheels_pgdata:/var/lib/postgresql/data \
+  postgres:15-alpine
+
+# Wait for PostgreSQL to be ready
+echo "Waiting for PostgreSQL to start..."
+sleep 5
+
+# Verify connection
+docker exec -it wheels-postgres psql -U postgres -d wheels_db -c "SELECT version();"
+
+# Useful commands:
+# Stop:    docker stop wheels-postgres
+# Start:   docker start wheels-postgres
+# Remove:  docker rm -f wheels-postgres
+# Logs:    docker logs wheels-postgres
+# Connect: docker exec -it wheels-postgres psql -U postgres -d wheels_db
+# Or use: psql postgresql://postgres:oscar123@localhost:5432/wheels_db
